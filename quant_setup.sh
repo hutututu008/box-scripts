@@ -25,7 +25,15 @@ import pandas as pd
 import akshare as ak
 
 COST = 0.00015  # 单边成本
+import os
+CACHE = "/data/projects/quant/data"
 def fetch(sym, days=120):
+    os.makedirs(CACHE, exist_ok=True)
+    cf = f"{CACHE}/{sym}_15m.csv"
+    if os.path.exists(cf):
+        df = pd.read_csv(cf, parse_dates=['dt'])
+        if len(df) > 100:
+            return df
     df = ak.fund_etf_hist_min_em(symbol=sym, period="15", adjust="")
     df.columns = [c if isinstance(c,str) else c for c in df.columns]
     # akshare 中文列: 时间/开盘/收盘/最高/最低/成交量...
@@ -34,7 +42,9 @@ def fetch(sym, days=120):
     df[time_col] = pd.to_datetime(df[time_col])
     df = df.sort_values(time_col).reset_index(drop=True)
     df = df.rename(columns={time_col:'dt', close_col:'close'})
-    return df[['dt','close']]
+    df = df[['dt','close']]
+    df.to_csv(cf, index=False)
+    return df
 
 def backtest(df, n):
     ma = df['close'].rolling(n).mean()
@@ -78,8 +88,11 @@ def run(sym, name):
     pd.DataFrame(rows).to_csv(f"/data/projects/quant/results/{sym}_ma_grid.csv", index=False)
 
 if __name__ == "__main__":
-    run("513180", "恒生科技ETF")
-    run("518880", "黄金ETF")
+    if len(sys.argv) > 1:
+        run(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else sys.argv[1])
+    else:
+        run("513180", "恒生科技ETF")
+        run("518880", "黄金ETF")
 PYEOF
 echo "== [3/4] 回测脚本就绪(独立venv, 不污染系统)"
 
